@@ -1,0 +1,6 @@
+{
+  "name": "ESP32 MQTT Controller",
+  "description": "Panel kontrol interaktif untuk ESP32 MQTT Relay dengan fitur kontrol suara, Text-to-Speech pembaca sensor, dan manajemen broker failover.",
+  "requestFramePermissions": ["microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
