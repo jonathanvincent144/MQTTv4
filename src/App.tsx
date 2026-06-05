@@ -45,7 +45,20 @@ const BROKERS_PRESETS: BrokerConfig[] = [
 
 export default function App() {
   // Connection engine mode: 'proxy' (via node server) or 'direct' (direct brower MQTT over Websocket)
-  const [connectionMode, setConnectionMode] = useState<'proxy' | 'direct'>('proxy');
+  const [connectionMode, setConnectionMode] = useState<'proxy' | 'direct'>(() => {
+    if (typeof window !== 'undefined') {
+      const hostname = window.location.hostname;
+      if (
+        hostname.includes('vercel.app') || 
+        hostname.includes('netlify.app') || 
+        hostname.includes('github.io') || 
+        hostname.includes('pages.dev')
+      ) {
+        return 'direct';
+      }
+    }
+    return 'proxy';
+  });
   const [isLoading, setIsLoading] = useState<boolean>(false);
   const [isSpeaking, setIsSpeaking] = useState<boolean>(false);
   const [isListening, setIsListening] = useState<boolean>(false);
@@ -116,8 +129,19 @@ export default function App() {
       }
     };
 
+    let sseErrorCount = 0;
     eventSource.onerror = (err) => {
       console.error("SSE stream error, trying fallback poll:", err);
+      sseErrorCount++;
+
+      // If SSE errors out multiple times (common on serverless static hosting like Vercel),
+      // we gracefully auto-transition the user to Direct WSS mode.
+      if (sseErrorCount >= 2) {
+        addLocalLog('warning', 'Saluran Proxy Server tidak tersedia (Vercel/Static Hosting terdeteksi). Mengaktifkan mode penyambungan WSS Direct...', 'system');
+        setConnectionMode('direct');
+        return;
+      }
+
       setStatus(prev => ({
         ...prev,
         connectionState: 'DISCONNECTED',
@@ -731,12 +755,14 @@ export default function App() {
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {BROKERS_PRESETS.map((b, i) => {
               const representsActive = status.activeBrokerIndex === i;
+              const isAbly = b.server.includes('ably.io');
+
               return (
                 <button
                   key={i}
                   onClick={() => handleSwitchBroker(i)}
                   disabled={isLoading}
-                  className={`flex flex-col text-left p-4 rounded-xl border transition-all duration-300 cursor-pointer ${
+                  className={`flex flex-col text-left p-4 rounded-xl border transition-all duration-300 cursor-pointer relative overflow-hidden ${
                     representsActive
                       ? 'bg-cyan-500/15 border-cyan-500 text-white scale-[1.01] shadow-lg shadow-cyan-500/5'
                       : 'bg-white/5 border-white/5 text-slate-400 hover:bg-white/10 hover:border-white/10'
@@ -760,6 +786,25 @@ export default function App() {
                     <div className="truncate">Host: {b.server}</div>
                     <div>Port: {b.port} (SSL)</div>
                     <div className="truncate text-slate-500">Client ID: {b.client_id}</div>
+                  </div>
+
+                  {/* Compatibility badge helper */}
+                  <div className="mt-4 pt-2 border-t border-white/5 flex items-center justify-between w-full">
+                    {connectionMode === 'direct' ? (
+                      isAbly ? (
+                        <span className="text-[10px] text-rose-400 bg-rose-500/10 border border-rose-500/20 px-2 py-0.5 rounded-md font-semibold">
+                          ⚠ Butuh Server Proxy
+                        </span>
+                      ) : (
+                        <span className="text-[10px] text-emerald-400 bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-md font-semibold">
+                          ✓ WSS Cocok Vercel
+                        </span>
+                      )
+                    ) : (
+                      <span className="text-[10px] text-cyan-400 bg-cyan-500/10 border border-cyan-500/25 px-2 py-0.5 rounded-md font-semibold">
+                        ✓ Proxy Online OK
+                      </span>
+                    )}
                   </div>
                 </button>
               );
