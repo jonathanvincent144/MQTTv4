@@ -166,6 +166,17 @@ export default function App() {
     }
 
     const broker = BROKERS_PRESETS[status.activeBrokerIndex];
+
+    // Explicitly check for Ably in Direct mode
+    if (broker.server.includes('ably.io')) {
+      setStatus(prev => ({
+        ...prev,
+        connectionState: 'ERROR',
+        brokerStateDesc: `Ably tidak mendukung MQTT over WSS langsung di browser.`
+      }));
+      addLocalLog('error', `[Browser Mode] Ably tidak mendukung MQTT via WebSockets di browser. Silakan beralih ke Mode Proxy untuk menghubungkan ke Ably secara aman.`, 'system');
+      return;
+    }
     
     setStatus(prev => ({
       ...prev,
@@ -181,19 +192,28 @@ export default function App() {
       username = `${broker.vhost}:${broker.user}`;
     }
 
+    // Use exact client ID for Cedalo and Ably if configured, otherwise suffix
+    const clientId = (broker.server.includes('cedalo.cloud') || broker.server.includes('ably.io'))
+      ? broker.client_id
+      : `${broker.client_id}_browser_${Math.random().toString(16).substr(2, 4)}`;
+
     // Modern browser direct connect (most MQTT brokers use secure websockets on port 443 or custom paths)
-    // CloudAMQP uses path /ws, Ably uses standard port 443, Cedalo uses /mqtt or similar.
+    // CloudAMQP uses path /ws, Cedalo uses /mqtt, Ably is rejected/blocked.
     let connectUrl = `wss://${broker.server}:443`;
     let wsOptions: any = {
       username: username || undefined,
       password: broker.pass || undefined,
-      clientId: `${broker.client_id}_browser_${Math.random().toString(16).substr(2, 4)}`,
+      clientId: clientId,
       rejectUnauthorized: false,
       reconnectPeriod: 6000,
+      protocolVersion: 4, // Explicitly use MQTT v3.1.1 protocol version for compatibility
     };
 
     if (broker.server.includes('cloudamqp.com')) {
       connectUrl = `wss://${broker.server}:443/ws`;
+    } else if (broker.server.includes('cedalo.cloud')) {
+      connectUrl = `wss://${broker.server}:443/mqtt`;
+      wsOptions.path = '/mqtt';
     }
 
     try {
